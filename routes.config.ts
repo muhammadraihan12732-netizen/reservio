@@ -106,5 +106,7 @@ export async function appRoutes<Manifest>(defineRoutes: (callback: (route: Defin
     route("api/resources/theme", "routes/api.resources/theme.ts");
     route("api/resources/cron/:task", "routes/api.resources/cron.ts");
     route("api/health", "routes/api.resources/health.ts");
+    // upgrade v5: metrics diagnostik (Super Admin only)
+    route("api/resources/metrics", "routes/api.resources/metrics.ts");
   });
 }
