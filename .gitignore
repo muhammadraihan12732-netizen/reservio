@@ -1,0 +1,11 @@
+node_modules
+build
+.cache
+.env
+.env.local
+public/build
+public/uploads
+backups
+test-results
+playwright-report
+*.log

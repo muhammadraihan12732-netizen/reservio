@@ -1,0 +1,873 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ───────── Design tokens (HSL triplets) ─────────
+   Default = tema gelap-ungu. Tema terang di bawah `.light`. */
+@layer base {
+  :root {
+    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.3), 0 4px 24px hsl(var(--primary) / 0.18);
+    --shadow-card: 0 2px 8px hsl(0 0% 0% / 0.18);
+    --background: 262 48% 5%;
+    --foreground: 260 30% 96%;
+    --card: 262 40% 8.5%;
+    --card-foreground: 260 30% 96%;
+    --popover: 262 42% 9%;
+    --popover-foreground: 260 30% 96%;
+    --primary: 262 83% 68%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 262 30% 15%;
+    --secondary-foreground: 260 30% 94%;
+    --muted: 262 28% 13%;
+    --muted-foreground: 258 14% 67%;
+    --accent: 275 45% 20%;
+    --accent-foreground: 260 30% 96%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 46%;
+    --warning: 38 92% 56%;
+    --info: 217 91% 66%;
+    --sidebar: 262 55% 6.5%;
+    --border: 262 28% 17%;
+    --input: 262 28% 20%;
+    --ring: 262 83% 68%;
+    --radius: 0.85rem;
+
+    --chart-1: #8b5cf6;
+    --chart-2: #d946ef;
+    --chart-3: #6366f1;
+    --chart-4: #f472b6;
+    --chart-5: #38bdf8;
+    --chart-grid: hsl(262 28% 17%);
+    --chart-axis: hsl(258 14% 60%);
+
+    --gradient-brand: linear-gradient(90deg, #8b5cf6 0%, #d946ef 100%);
+    color-scheme: dark;
+  }
+
+  .light {
+    --background: 270 40% 98%;
+    --foreground: 262 40% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 262 40% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 262 40% 10%;
+    --primary: 262 72% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 262 40% 94%;
+    --secondary-foreground: 262 40% 16%;
+    --muted: 262 30% 95%;
+    --muted-foreground: 258 12% 40%;
+    --accent: 262 60% 94%;
+    --accent-foreground: 262 50% 22%;
+    --destructive: 0 72% 48%;
+    --success: 152 62% 32%;
+    --warning: 32 90% 40%;
+    --info: 217 80% 46%;
+    --sidebar: 262 45% 97%;
+    --border: 262 25% 89%;
+    --input: 262 25% 85%;
+    --ring: 262 72% 52%;
+
+    --chart-1: #7c3aed;
+    --chart-2: #c026d3;
+    --chart-3: #4f46e5;
+    --chart-4: #db2777;
+    --chart-5: #0284c7;
+    --chart-grid: hsl(262 25% 90%);
+    --chart-axis: hsl(258 12% 40%);
+    color-scheme: light;
+  }
+
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  /* scrollbar halus */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+}
+
+@layer components {
+  /* Latar dengan cahaya ungu lembut seperti referensi desain */
+  .bg-aurora {
+    background:
+      radial-gradient(60rem 28rem at 10% -10%, hsl(var(--primary) / 0.16), transparent 60%),
+      radial-gradient(48rem 24rem at 100% 0%, hsl(300 80% 55% / 0.1), transparent 60%),
+      hsl(var(--background));
+  }
+  .glass {
+    @apply border border-border/70 bg-card/70 backdrop-blur-xl;
+  }
+  .card-surface {
+    @apply rounded-xl border border-border bg-card text-card-foreground shadow-sm;
+  }
+  .text-gradient {
+    background: var(--gradient-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-gradient-brand {
+    background: var(--gradient-brand);
+  }
+  .skeleton {
+    @apply relative overflow-hidden rounded-md bg-muted;
+  }
+  .skeleton::after {
+    content: "";
+    @apply absolute inset-0 -translate-x-full;
+    background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.06), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+  .prose-legal h2 {
+    @apply mb-2 mt-8 text-lg font-semibold;
+  }
+  .prose-legal p,
+  .prose-legal li {
+    @apply text-sm leading-7 text-muted-foreground;
+  }
+  .prose-legal ul {
+    @apply list-disc pl-5;
+  }
+}
+
+/* ───────── FullCalendar (tema) ───────── */
+.fc {
+  --fc-border-color: hsl(var(--border));
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: hsl(var(--muted));
+  --fc-neutral-text-color: hsl(var(--muted-foreground));
+  --fc-list-event-hover-bg-color: hsl(var(--accent));
+  --fc-today-bg-color: hsl(var(--primary) / 0.09);
+  --fc-now-indicator-color: hsl(300 80% 60%);
+  --fc-event-border-color: transparent;
+  --fc-button-bg-color: hsl(var(--secondary));
+  --fc-button-border-color: hsl(var(--border));
+  --fc-button-text-color: hsl(var(--secondary-foreground));
+  --fc-button-hover-bg-color: hsl(var(--accent));
+  --fc-button-hover-border-color: hsl(var(--border));
+  --fc-button-active-bg-color: hsl(var(--primary));
+  --fc-button-active-border-color: hsl(var(--primary));
+  font-size: 0.8125rem;
+}
+.fc .fc-button {
+  @apply rounded-lg px-3 py-1.5 text-xs font-medium capitalize shadow-none;
+}
+.fc .fc-button-primary:not(:disabled).fc-button-active,
+.fc .fc-button-primary:not(:disabled):active {
+  color: hsl(var(--primary-foreground));
+}
+.fc .fc-toolbar-title {
+  @apply text-base font-semibold;
+}
+.fc .fc-col-header-cell-cushion,
+.fc .fc-daygrid-day-number,
+.fc .fc-timegrid-slot-label-cushion {
+  color: hsl(var(--foreground));
+  text-decoration: none;
+}
+.fc .fc-event {
+  @apply cursor-pointer rounded-md px-1 text-[11px] font-medium;
+}
+.fc-theme-standard td,
+.fc-theme-standard th,
+.fc-theme-standard .fc-scrollgrid {
+  border-color: hsl(var(--border));
+}
+
+/* Recharts tooltip */
+.recharts-default-tooltip {
+  background: hsl(var(--popover)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 0.75rem !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UPGRADE v5 — Animasi, media, interaktif, responsif penuh
+   Semua kode di bawah BARU ditambahkan (tidak menghapus lama)
+   ═══════════════════════════════════════════════════════════ */
+
+/* ───────── Token tambahan ───────── */
+@layer base {
+  :root {
+    --shadow-sm:    0 1px 2px hsl(0 0% 0% / 0.12);
+    --shadow-md:    0 4px 16px hsl(0 0% 0% / 0.20);
+    --shadow-lg:    0 8px 32px hsl(0 0% 0% / 0.28);
+    --shadow-xl:    0 16px 48px hsl(0 0% 0% / 0.35);
+    --transition-fast:   150ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-slow:   400ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-spring: 500ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+
+/* ───────── Scroll-reveal (IntersectionObserver driven via JS) ───────── */
+@layer components {
+  /* Elemen yang belum terlihat */
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity var(--transition-slow), transform var(--transition-slow);
+  }
+  .reveal.reveal--left  { transform: translateX(-24px); }
+  .reveal.reveal--right { transform: translateX(24px); }
+  .reveal.reveal--scale { transform: scale(0.94); }
+
+  /* Sudah terlihat (kelas ditambahkan JS) */
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Stagger: delay per anak */
+  .stagger-children > *:nth-child(1)  { transition-delay: 0ms;   }
+  .stagger-children > *:nth-child(2)  { transition-delay: 60ms;  }
+  .stagger-children > *:nth-child(3)  { transition-delay: 120ms; }
+  .stagger-children > *:nth-child(4)  { transition-delay: 180ms; }
+  .stagger-children > *:nth-child(5)  { transition-delay: 240ms; }
+  .stagger-children > *:nth-child(6)  { transition-delay: 300ms; }
+  .stagger-children > *:nth-child(7)  { transition-delay: 360ms; }
+  .stagger-children > *:nth-child(8)  { transition-delay: 420ms; }
+
+  /* ── Glassmorphism lanjutan ── */
+  .glass-strong {
+    background: hsl(var(--card) / 0.55);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    border: 1px solid hsl(var(--border) / 0.6);
+  }
+  .glass-subtle {
+    background: hsl(var(--background) / 0.65);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid hsl(var(--border) / 0.4);
+  }
+
+  /* ── Gradient mesh background (opsional) ── */
+  .bg-mesh {
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(at 20% 20%, hsl(var(--primary) / 0.18) 0px, transparent 50%),
+      radial-gradient(at 80% 0%,  hsl(300 80% 55% / 0.12)   0px, transparent 50%),
+      radial-gradient(at 0%  80%, hsl(var(--info)   / 0.08)  0px, transparent 50%);
+  }
+
+  /* ── Progress bar halaman ── */
+  .page-progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--gradient-brand);
+    z-index: 9999;
+    transform-origin: left;
+    transform: scaleX(0);
+    transition: transform var(--transition-normal), opacity 0.3s;
+    pointer-events: none;
+  }
+  .page-progress.is-loading {
+    transform: scaleX(0.85);
+    transition: transform 8s cubic-bezier(0.1, 0.4, 0.3, 1);
+  }
+  .page-progress.is-complete {
+    transform: scaleX(1);
+    transition: transform 0.3s ease;
+  }
+  .page-progress.is-hidden {
+    opacity: 0;
+  }
+
+  /* ── Tooltip ── */
+  [data-tooltip] {
+    position: relative;
+    cursor: default;
+  }
+  [data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%) scale(0.9);
+    background: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.5rem;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition-fast), transform var(--transition-fast);
+    z-index: 50;
+    box-shadow: var(--shadow-md);
+  }
+  [data-tooltip]:hover::after,
+  [data-tooltip]:focus-visible::after {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+
+  /* ── Ripple effect container ── */
+  .ripple-container {
+    position: relative;
+    overflow: hidden;
+  }
+  .ripple-container .ripple {
+    position: absolute;
+    border-radius: 50%;
+    transform: scale(0);
+    animation: ripple-anim 0.55s linear;
+    background: hsl(var(--primary-foreground) / 0.25);
+    pointer-events: none;
+  }
+
+  /* ── Floating action button (back-to-top) ── */
+  .fab-back-top {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 9999px;
+    background: var(--gradient-brand);
+    color: #fff;
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: translateY(12px) scale(0.9);
+    pointer-events: none;
+    transition: opacity var(--transition-normal), transform var(--transition-spring);
+    cursor: pointer;
+    border: none;
+  }
+  .fab-back-top.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .fab-back-top:hover {
+    filter: brightness(1.12);
+    transform: translateY(-2px) scale(1.05);
+  }
+
+  /* ── Scroll progress bar vertikal (menempel ke sisi layar) ── */
+  .scroll-progress-track {
+    position: fixed;
+    top: 0; right: 0;
+    width: 3px;
+    height: 100vh;
+    background: hsl(var(--border) / 0.4);
+    z-index: 50;
+    pointer-events: none;
+  }
+  .scroll-progress-fill {
+    width: 100%;
+    height: 0%;
+    background: var(--gradient-brand);
+    transition: height 0.1s linear;
+  }
+
+  /* ── Search overlay ── */
+  .search-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: hsl(var(--background) / 0.85);
+    backdrop-filter: blur(16px);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 10vh;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-normal);
+  }
+  .search-overlay.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .search-overlay-box {
+    width: min(640px, calc(100vw - 2rem));
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: 1rem;
+    overflow: hidden;
+    box-shadow: var(--shadow-xl);
+    transform: translateY(-8px) scale(0.98);
+    transition: transform var(--transition-spring);
+  }
+  .search-overlay.is-open .search-overlay-box {
+    transform: translateY(0) scale(1);
+  }
+
+  /* ── Image lightbox ── */
+  .lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: hsl(0 0% 0% / 0.90);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-normal);
+  }
+  .lightbox-overlay.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .lightbox-img {
+    max-width: min(90vw, 1200px);
+    max-height: 85vh;
+    object-fit: contain;
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-xl);
+    transform: scale(0.95);
+    transition: transform var(--transition-spring);
+  }
+  .lightbox-overlay.is-open .lightbox-img {
+    transform: scale(1);
+  }
+
+  /* ── Toast stack ── */
+  .toast-stack {
+    position: fixed;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none;
+    max-width: calc(100vw - 2.5rem);
+    width: 22rem;
+  }
+  .toast-item {
+    pointer-events: auto;
+    border-radius: 0.85rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--popover));
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    animation: toast-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .toast-item.is-leaving {
+    animation: toast-out 0.25s ease both;
+  }
+
+  /* ── Lazy-load placeholder ── */
+  .img-lazy {
+    background: hsl(var(--muted));
+    position: relative;
+    overflow: hidden;
+  }
+  .img-lazy::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.05), transparent);
+    animation: shimmer 1.6s infinite;
+  }
+  .img-lazy.is-loaded::after { display: none; }
+  .img-lazy img {
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+  }
+  .img-lazy.is-loaded img { opacity: 1; }
+
+  /* ── Mobile bottom nav ── */
+  .mobile-bottom-nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 30;
+    background: hsl(var(--sidebar) / 0.95);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid hsl(var(--border));
+    display: flex;
+    align-items: stretch;
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+  .mobile-bottom-nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0.5rem 0.25rem;
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+    text-decoration: none;
+    transition: color var(--transition-fast);
+    min-height: 52px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-bottom-nav-item.is-active,
+  .mobile-bottom-nav-item:hover {
+    color: hsl(var(--primary));
+  }
+  .mobile-bottom-nav-item svg {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  /* ── Drawer slide-in (mobile) ── */
+  .mobile-drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+  }
+  .mobile-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: hsl(0 0% 0% / 0.5);
+    opacity: 0;
+    transition: opacity var(--transition-normal);
+  }
+  .mobile-drawer.is-open .mobile-drawer-backdrop { opacity: 1; }
+  .mobile-drawer-panel {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: min(80vw, 320px);
+    background: hsl(var(--sidebar));
+    border-right: 1px solid hsl(var(--border));
+    transform: translateX(-100%);
+    transition: transform var(--transition-spring);
+    overflow-y: auto;
+  }
+  .mobile-drawer.is-open .mobile-drawer-panel {
+    transform: translateX(0);
+  }
+
+  /* ── Accordion animasi ── */
+  .accordion-content {
+    overflow: hidden;
+    max-height: 0;
+    transition: max-height var(--transition-slow), opacity var(--transition-normal);
+    opacity: 0;
+  }
+  .accordion-content.is-open {
+    max-height: 2000px;
+    opacity: 1;
+  }
+
+  /* ── Tabs indicator slide ── */
+  .tabs-sliding .tab-indicator {
+    position: absolute;
+    bottom: 0;
+    height: 2px;
+    background: var(--gradient-brand);
+    transition: left var(--transition-spring), width var(--transition-spring);
+    border-radius: 9999px;
+  }
+
+  /* ── Card tilt (hover depth) ── */
+  .card-tilt {
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    transform-style: preserve-3d;
+  }
+  .card-tilt:hover {
+    transform: perspective(800px) rotateX(2deg) rotateY(-2deg) translateZ(4px);
+    box-shadow: var(--shadow-xl);
+  }
+
+  /* ── Animated gradient text ── */
+  .text-gradient-animate {
+    background: linear-gradient(270deg, #8b5cf6, #d946ef, #6366f1, #8b5cf6);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradient-shift 4s ease infinite;
+  }
+
+  /* ── Number counter animate ── */
+  .count-up {
+    display: inline-block;
+    transition: transform var(--transition-spring);
+  }
+}
+
+/* ───────── Keyframes ───────── */
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(1);    opacity: 1; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+@keyframes ripple-anim {
+  to { transform: scale(4); opacity: 0; }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(100%) scale(0.9); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(100%); }
+}
+
+@keyframes gradient-shift {
+  0%   { background-position: 0%   50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0%   50%; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-8px); }
+}
+
+@keyframes bounce-in {
+  0%   { transform: scale(0.5); opacity: 0; }
+  60%  { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* ───────── Animation utilities ───────── */
+@layer utilities {
+  .animate-fade-in         { animation: fade-in  0.4s ease both; }
+  .animate-slide-up        { animation: slide-up 0.5s ease both; }
+  .animate-scale-in        { animation: scale-in 0.3s ease both; }
+  .animate-float           { animation: float 3s ease-in-out infinite; }
+  .animate-bounce-in       { animation: bounce-in 0.5s cubic-bezier(0.34,1.56,0.64,1) both; }
+  .animate-spin-slow       { animation: spin-slow 8s linear infinite; }
+  .animate-gradient        { animation: gradient-shift 4s ease infinite; }
+
+  /* Live indicator dot */
+  .badge-live {
+    @apply relative inline-flex items-center gap-1.5;
+  }
+  .badge-live::before {
+    content: "";
+    @apply block size-2 rounded-full bg-success;
+    animation: pulse-ring 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Card hover glow */
+  .card-hover {
+    @apply transition-all duration-200 hover:border-primary/40;
+  }
+  .card-hover:hover {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Button glow on hover */
+  .btn-glow:hover {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Metric direction colours */
+  .metric-up   { @apply text-success; }
+  .metric-down { @apply text-destructive; }
+
+  /* Touch target minimum 44×44 */
+  .touch-target {
+    min-width:  44px;
+    min-height: 44px;
+  }
+
+  /* Truncate multi-line */
+  .line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+  /* Hover underline slide */
+  .hover-underline {
+    position: relative;
+  }
+  .hover-underline::after {
+    content: "";
+    position: absolute;
+    left: 0; bottom: -2px;
+    width: 0; height: 1.5px;
+    background: hsl(var(--primary));
+    transition: width var(--transition-normal);
+  }
+  .hover-underline:hover::after { width: 100%; }
+
+  /* Elevated card on hover */
+  .hover-elevate {
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  }
+  .hover-elevate:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Delay utilities */
+  .delay-75   { animation-delay: 75ms;  }
+  .delay-100  { animation-delay: 100ms; }
+  .delay-150  { animation-delay: 150ms; }
+  .delay-200  { animation-delay: 200ms; }
+  .delay-300  { animation-delay: 300ms; }
+  .delay-500  { animation-delay: 500ms; }
+}
+
+/* ───────── Responsif penuh HP kecil (320px–480px) ───────── */
+@media (max-width: 480px) {
+  .mobile-full { width: 100% !important; }
+  .mobile-stack { flex-direction: column !important; }
+  .mobile-p-sm { padding: 0.75rem !important; }
+  .mobile-text-sm { font-size: 0.875rem !important; }
+
+  /* Pastikan tidak ada horizontal overflow */
+  body { overflow-x: hidden; }
+
+  /* Besarkan tombol sentuh */
+  button, a[role="button"], [type="button"], [type="submit"] {
+    min-height: 44px;
+  }
+
+  /* Card lebih ringkas di HP */
+  .card-surface { border-radius: 0.75rem; }
+
+  /* Header lebih kompak */
+  header .max-w-7xl { padding-left: 1rem; padding-right: 1rem; }
+}
+
+/* ───────── Tablet (768px) ───────── */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tablet-col-2 { grid-template-columns: repeat(2, 1fr) !important; }
+}
+
+/* ───────── Layar lebar 1440px+ ───────── */
+@media (min-width: 1440px) {
+  .xl-container { max-width: 1400px; }
+}
+
+/* ───────── Aksesibilitas ───────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal { opacity: 1 !important; transform: none !important; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: 262 60% 40%;
+    --muted-foreground: 258 20% 80%;
+  }
+}
+
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(1);    opacity: 1; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+/* ───────── Animation utilities ───────── */
+@layer utilities {
+  .animate-fade-in  { animation: fade-in  0.4s ease both; }
+  .animate-slide-up { animation: slide-up 0.5s ease both; }
+  .animate-scale-in { animation: scale-in 0.3s ease both; }
+
+  /* Live indicator dot */
+  .badge-live {
+    @apply relative inline-flex items-center gap-1.5;
+  }
+  .badge-live::before {
+    content: "";
+    @apply block size-2 rounded-full bg-success;
+    animation: pulse-ring 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Card hover glow */
+  .card-hover {
+    @apply transition-all duration-200 hover:border-primary/40;
+  }
+  .card-hover:hover {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Button glow on hover */
+  .btn-glow:hover {
+    box-shadow: var(--shadow-glow);
+  }
+
+  /* Metric direction colours */
+  .metric-up   { @apply text-success; }
+  .metric-down { @apply text-destructive; }
+}

@@ -1,0 +1,1086 @@
+// Reservio — skema database (PostgreSQL).
+// Aturan umum:
+//  - Primary key UUID, timestamp createdAt/updatedAt, soft delete (deletedAt) pada entitas bisnis utama.
+//  - Semua nilai uang disimpan sebagai Int dalam satuan terkecil (Rupiah utuh).
+//  - Status booking (BookingStatus) dipisah dari status pembayaran (PaymentStatus).
+//  - Constraint anti double-booking tambahan (exclusion constraint) ada di prisma/sql/booking_constraints.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum RoleScope {
+  PLATFORM
+  BUSINESS
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum BusinessStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum BlockType {
+  HOLIDAY
+  BLOCK
+  LEAVE
+}
+
+enum PaymentMode {
+  NONE
+  DEPOSIT
+  FULL
+}
+
+enum DepositType {
+  FIXED
+  PERCENT
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  NOT_REQUIRED
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum BookingSource {
+  ONLINE
+  MANUAL
+}
+
+enum PaymentType {
+  DEPOSIT
+  FULL
+  BALANCE
+  SUBSCRIPTION
+}
+
+enum PaymentRecordStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MIDTRANS
+  MOCK
+  MANUAL
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum InvoiceType {
+  BOOKING
+  SUBSCRIPTION
+}
+
+enum InvoiceStatus {
+  ISSUED
+  PAID
+  VOID
+  REFUNDED
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  PENDING
+  HIDDEN
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+}
+
+enum LogStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+// ───────────────────────── Identity & RBAC ─────────────────────────
+
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique // SUPER_ADMIN, BUSINESS_OWNER, BUSINESS_ADMIN, MANAGER, STAFF, CUSTOMER
+  name        String
+  description String?
+  scope       RoleScope
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  users       User[]                   @relation("GlobalRole")
+  memberships UserBusinessMembership[]
+  permissions RolePermission[]
+  invitations StaffInvitation[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique // mis. booking:manage
+  description String?
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  passwordHash    String
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  totpSecret      String?
+  totpEnabledAt   DateTime?
+  lastLoginAt     DateTime?
+  globalRoleId    String     @db.Uuid
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  globalRole        Role                     @relation("GlobalRole", fields: [globalRoleId], references: [id])
+  profile           UserProfile?
+  sessions          Session[]
+  tokens            VerificationToken[]
+  memberships       UserBusinessMembership[]
+  ownedBusinesses   Business[]               @relation("BusinessOwner")
+  staffProfiles     StaffProfile[]
+  customers         Customer[]
+  bookings          Booking[]
+  reviews           Review[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  couponRedemptions CouponRedemption[]
+  customerNotes     CustomerNote[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model UserProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  fullName  String
+  phone     String?
+  avatarUrl String?
+  timezone  String   @default("Asia/Jakarta")
+  locale    String   @default("id-ID")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("verification_tokens")
+}
+
+model UserBusinessMembership {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  businessId String   @db.Uuid
+  roleId     String   @db.Uuid
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role     Role     @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, businessId])
+  @@index([businessId])
+  @@map("user_business_memberships")
+}
+
+model StaffInvitation {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  email      String
+  roleId     String    @db.Uuid
+  title      String?
+  branchId   String?   @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  invitedBy  String?   @db.Uuid
+  createdAt  DateTime  @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role     Role     @relation(fields: [roleId], references: [id])
+
+  @@index([businessId, email])
+  @@map("staff_invitations")
+}
+
+// ───────────────────────── Business ─────────────────────────
+
+model BusinessCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  icon      String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  businesses Business[]
+
+  @@map("business_categories")
+}
+
+model Business {
+  id          String         @id @default(uuid()) @db.Uuid
+  ownerId     String         @db.Uuid
+  categoryId  String?        @db.Uuid
+  name        String
+  slug        String         @unique
+  description String?
+  logoUrl     String?
+  coverUrl    String?
+  phone       String?
+  email       String?
+  website     String?
+  status      BusinessStatus @default(ACTIVE)
+  timezone    String         @default("Asia/Jakarta")
+  currency    String         @default("IDR")
+  ratingAvg   Float          @default(0)
+  ratingCount Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+
+  owner    User              @relation("BusinessOwner", fields: [ownerId], references: [id])
+  category BusinessCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  memberships      UserBusinessMembership[]
+  invitations      StaffInvitation[]
+  branches         BusinessBranch[]
+  serviceCategories ServiceCategory[]
+  services         Service[]
+  resources        Resource[]
+  staffProfiles    StaffProfile[]
+  blockedSlots     BlockedSlot[]
+  customers        Customer[]
+  bookings         Booking[]
+  payments         Payment[]
+  invoices         Invoice[]
+  coupons          Coupon[]
+  reviews          Review[]
+  notifications    Notification[]
+  templates        NotificationTemplate[]
+  subscriptions    Subscription[]
+  auditLogs        AuditLog[]
+  settings         BusinessSetting?
+
+  @@index([status, deletedAt])
+  @@index([categoryId])
+  @@map("businesses")
+}
+
+model BusinessSetting {
+  id                      String   @id @default(uuid()) @db.Uuid
+  businessId              String   @unique @db.Uuid
+  slotIntervalMin         Int      @default(30)
+  minNoticeMin            Int      @default(60)
+  maxAdvanceDays          Int      @default(60)
+  bookingExpiryMin        Int      @default(30)
+  autoConfirm             Boolean  @default(true)
+  cancellationWindowHours Int      @default(2)
+  rescheduleWindowHours   Int      @default(6)
+  maxReschedules          Int      @default(2)
+  // [{ "hoursBefore": 48, "percent": 100 }, ...] diurutkan menurun
+  refundTiers             Json     @default("[{\"hoursBefore\":48,\"percent\":100},{\"hoursBefore\":24,\"percent\":50},{\"hoursBefore\":0,\"percent\":0}]")
+  reminderHoursBefore     Int      @default(24)
+  checkinOpensMinBefore   Int      @default(60)
+  policyText              String?
+  notifyWhatsapp          Boolean  @default(false)
+  loyaltyEnabled          Boolean  @default(false)
+  loyaltyPointsPer10k     Int      @default(1)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("business_settings")
+}
+
+model BusinessBranch {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  name       String
+  address    String?
+  city       String?
+  latitude   Float?
+  longitude  Float?
+  phone      String?
+  timezone   String    @default("Asia/Jakarta")
+  isActive   Boolean   @default(true)
+  isMain     Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  business      Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  hours         BusinessHour[]
+  resources     Resource[]
+  serviceLinks  ServiceBranch[]
+  staffProfiles StaffProfile[]
+  schedules     StaffSchedule[]
+  blockedSlots  BlockedSlot[]
+  bookings      Booking[]
+
+  @@index([businessId, deletedAt])
+  @@map("business_branches")
+}
+
+model BusinessHour {
+  id        String  @id @default(uuid()) @db.Uuid
+  branchId  String  @db.Uuid
+  dayOfWeek Int // 0 = Minggu ... 6 = Sabtu
+  openTime  String // "HH:mm"
+  closeTime String // "HH:mm"
+  isClosed  Boolean @default(false)
+
+  branch BusinessBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, dayOfWeek])
+  @@map("business_hours")
+}
+
+model BlockedSlot {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  branchId   String?   @db.Uuid
+  staffId    String?   @db.Uuid
+  resourceId String?   @db.Uuid
+  type       BlockType @default(BLOCK)
+  startsAt   DateTime
+  endsAt     DateTime
+  reason     String?
+  createdBy  String?   @db.Uuid
+  createdAt  DateTime  @default(now())
+
+  business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch   BusinessBranch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  staff    StaffProfile?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  resource Resource?        @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, startsAt, endsAt])
+  @@index([staffId, startsAt])
+  @@map("blocked_slots")
+}
+
+// ───────────────────────── Services & resources ─────────────────────────
+
+model ServiceCategory {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @db.Uuid
+  name       String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  services Service[]
+
+  @@unique([businessId, name])
+  @@map("service_categories")
+}
+
+model Service {
+  id               String      @id @default(uuid()) @db.Uuid
+  businessId       String      @db.Uuid
+  categoryId       String?     @db.Uuid
+  name             String
+  description      String?
+  imageUrl         String?
+  price            Int
+  discountPrice    Int?
+  durationMin      Int
+  bufferMin        Int         @default(0)
+  capacity         Int         @default(1) // >1 = layanan grup (kelas)
+  maxPartySize     Int         @default(1)
+  requiresStaff    Boolean     @default(true)
+  resourceType     String? // jika diisi, layanan butuh resource bertipe ini
+  paymentMode      PaymentMode @default(NONE)
+  depositType      DepositType @default(PERCENT)
+  depositValue     Int         @default(0)
+  isActive         Boolean     @default(true)
+  sortOrder        Int         @default(0)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+
+  business     Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category     ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  branchLinks  ServiceBranch[]
+  staffLinks   StaffService[]
+  bookingItems BookingItem[]
+
+  @@index([businessId, isActive, deletedAt])
+  @@map("services")
+}
+
+model ServiceBranch {
+  serviceId String @db.Uuid
+  branchId  String @db.Uuid
+
+  service Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  branch  BusinessBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, branchId])
+  @@map("service_branches")
+}
+
+model Resource {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  branchId   String    @db.Uuid
+  name       String
+  type       String // mis. "room", "table", "court"
+  capacity   Int       @default(1)
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch           BusinessBranch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  bookingResources BookingResource[]
+  blockedSlots     BlockedSlot[]
+
+  @@index([businessId, branchId, type])
+  @@map("resources")
+}
+
+// ───────────────────────── Staff ─────────────────────────
+
+model StaffProfile {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  businessId String    @db.Uuid
+  branchId   String?   @db.Uuid
+  title      String?
+  bio        String?
+  color      String    @default("#8b5cf6")
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business     Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch       BusinessBranch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  services     StaffService[]
+  schedules    StaffSchedule[]
+  blockedSlots BlockedSlot[]
+  bookings     Booking[]
+
+  @@unique([userId, businessId])
+  @@index([businessId, isActive])
+  @@map("staff_profiles")
+}
+
+model StaffService {
+  staffId   String @db.Uuid
+  serviceId String @db.Uuid
+
+  staff   StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  service Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, serviceId])
+  @@map("staff_services")
+}
+
+model StaffSchedule {
+  id         String  @id @default(uuid()) @db.Uuid
+  staffId    String  @db.Uuid
+  branchId   String? @db.Uuid
+  dayOfWeek  Int
+  startTime  String // "HH:mm"
+  endTime    String
+  breakStart String?
+  breakEnd   String?
+
+  staff  StaffProfile     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  branch BusinessBranch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, dayOfWeek])
+  @@map("staff_schedules")
+}
+
+// ───────────────────────── Customers (CRM) ─────────────────────────
+
+model Customer {
+  id            String    @id @default(uuid()) @db.Uuid
+  businessId    String    @db.Uuid
+  userId        String?   @db.Uuid
+  name          String
+  email         String?
+  phone         String?
+  tags          String[]  @default([])
+  notes         String?
+  isBlacklisted Boolean   @default(false)
+  blacklistReason String?
+  loyaltyPoints Int       @default(0)
+  totalBookings Int       @default(0)
+  completedBookings Int   @default(0)
+  cancelledBookings Int   @default(0)
+  noShowCount   Int       @default(0)
+  totalSpent    Int       @default(0)
+  lastBookingAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user         User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  bookings     Booking[]
+  customerNotes CustomerNote[]
+
+  @@unique([businessId, userId])
+  @@index([businessId, email])
+  @@index([businessId, isBlacklisted])
+  @@map("customers")
+}
+
+model CustomerNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @db.Uuid
+  authorId   String?  @db.Uuid
+  body       String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author   User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@map("customer_notes")
+}
+
+// ───────────────────────── Bookings ─────────────────────────
+
+model Booking {
+  id               String        @id @default(uuid()) @db.Uuid
+  reference        String        @unique
+  qrToken          String        @unique
+  businessId       String        @db.Uuid
+  branchId         String        @db.Uuid
+  customerId       String        @db.Uuid
+  userId           String?       @db.Uuid
+  staffId          String?       @db.Uuid
+  source           BookingSource @default(ONLINE)
+  status           BookingStatus @default(PENDING)
+  paymentStatus    PaymentStatus @default(UNPAID)
+  startsAt         DateTime
+  endsAt           DateTime
+  bufferMin        Int           @default(0) // dipakai constraint & availability: blok = [startsAt, endsAt + buffer]
+  blockEndsAt      DateTime // = endsAt + bufferMin
+  partySize        Int           @default(1)
+  exclusive        Boolean       @default(true) // true => tidak boleh tumpang tindih untuk staff yang sama
+  subtotalAmount   Int
+  discountAmount   Int           @default(0)
+  totalAmount      Int
+  requiredPayment  Int           @default(0) // jumlah minimal yang harus dibayar agar booking terkonfirmasi
+  paidAmount       Int           @default(0)
+  refundedAmount   Int           @default(0)
+  couponId         String?       @db.Uuid
+  notes            String?
+  cancelReason     String?
+  cancelledBy      String?       @db.Uuid
+  expiresAt        DateTime?
+  checkedInAt      DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  rescheduleCount  Int           @default(0)
+  reminderSentAt   DateTime?
+  paymentReminderSentAt DateTime?
+  timezone         String        @default("Asia/Jakarta")
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  business  Business         @relation(fields: [businessId], references: [id])
+  branch    BusinessBranch   @relation(fields: [branchId], references: [id])
+  customer  Customer         @relation(fields: [customerId], references: [id])
+  user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  staff     StaffProfile?    @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  coupon    Coupon?          @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items     BookingItem[]
+  resources BookingResource[]
+  history   BookingStatusHistory[]
+  payments  Payment[]
+  refunds   Refund[]
+  invoices  Invoice[]
+  review    Review?
+  redemption CouponRedemption?
+
+  @@index([businessId, startsAt])
+  @@index([businessId, status, startsAt])
+  @@index([branchId, startsAt])
+  @@index([staffId, startsAt, blockEndsAt])
+  @@index([userId, startsAt])
+  @@index([customerId])
+  @@index([status, expiresAt])
+  @@map("bookings")
+}
+
+model BookingItem {
+  id          String @id @default(uuid()) @db.Uuid
+  bookingId   String @db.Uuid
+  serviceId   String @db.Uuid
+  name        String // snapshot
+  unitPrice   Int // snapshot (sudah memakai harga diskon bila ada)
+  quantity    Int    @default(1)
+  durationMin Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@index([bookingId])
+  @@index([serviceId])
+  @@map("booking_items")
+}
+
+model BookingResource {
+  id         String   @id @default(uuid()) @db.Uuid
+  bookingId  String   @db.Uuid
+  resourceId String   @db.Uuid
+  units      Int      @default(1)
+  startsAt   DateTime
+  endsAt     DateTime
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  resource Resource @relation(fields: [resourceId], references: [id])
+
+  @@index([resourceId, startsAt, endsAt])
+  @@index([bookingId])
+  @@map("booking_resources")
+}
+
+model BookingStatusHistory {
+  id         String         @id @default(uuid()) @db.Uuid
+  bookingId  String         @db.Uuid
+  fromStatus BookingStatus?
+  toStatus   BookingStatus
+  actorId    String?        @db.Uuid
+  note       String?
+  createdAt  DateTime       @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_status_histories")
+}
+
+// ───────────────────────── Payments ─────────────────────────
+
+model Payment {
+  id              String              @id @default(uuid()) @db.Uuid
+  businessId      String              @db.Uuid
+  bookingId       String?             @db.Uuid
+  subscriptionId  String?             @db.Uuid
+  planKey         String? // untuk pembayaran langganan: paket yang dibeli
+  billingCycle    BillingCycle?
+  type            PaymentType
+  provider        PaymentProvider
+  status          PaymentRecordStatus @default(PENDING)
+  amount          Int
+  method          String? // payment_type dari gateway / "cash"
+  providerOrderId String              @unique
+  idempotencyKey  String              @unique
+  checkoutUrl     String?
+  checkoutToken   String?
+  expiresAt       DateTime?
+  paidAt          DateTime?
+  failureReason   String?
+  createdBy       String?             @db.Uuid
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  business     Business             @relation(fields: [businessId], references: [id])
+  booking      Booking?             @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  subscription Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  transactions PaymentTransaction[]
+  refunds      Refund[]
+  invoices     Invoice[]
+
+  @@index([businessId, status, createdAt])
+  @@index([bookingId])
+  @@index([subscriptionId])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id                    String          @id @default(uuid()) @db.Uuid
+  paymentId             String          @db.Uuid
+  provider              PaymentProvider
+  eventKey              String // orderId:transactionId:status — kunci idempotensi webhook
+  providerTransactionId String?
+  transactionStatus     String
+  grossAmount           Int?
+  signatureValid        Boolean         @default(false)
+  rawPayload            Json
+  createdAt             DateTime        @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, eventKey])
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  paymentId        String       @db.Uuid
+  bookingId        String       @db.Uuid
+  amount           Int
+  reason           String?
+  status           RefundStatus @default(PENDING)
+  providerRefundId String?
+  failureReason    String?
+  requestedBy      String?      @db.Uuid
+  processedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@index([bookingId])
+  @@index([paymentId])
+  @@index([status])
+  @@map("refunds")
+}
+
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  number         String        @unique
+  type           InvoiceType   @default(BOOKING)
+  businessId     String        @db.Uuid
+  bookingId      String?       @db.Uuid
+  paymentId      String?       @db.Uuid
+  subscriptionId String?       @db.Uuid
+  amount         Int
+  status         InvoiceStatus @default(ISSUED)
+  issuedAt       DateTime      @default(now())
+  paidAt         DateTime?
+  dueAt          DateTime?
+  description    String?
+
+  business     Business      @relation(fields: [businessId], references: [id])
+  booking      Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  payment      Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, issuedAt])
+  @@index([bookingId])
+  @@map("invoices")
+}
+
+model Coupon {
+  id              String     @id @default(uuid()) @db.Uuid
+  businessId      String     @db.Uuid
+  code            String
+  description     String?
+  type            CouponType
+  value           Int
+  maxDiscount     Int? // batas diskon untuk tipe PERCENT
+  minAmount       Int        @default(0)
+  maxRedemptions  Int?
+  redeemedCount   Int        @default(0)
+  perUserLimit    Int        @default(1)
+  validFrom       DateTime?
+  validUntil      DateTime?
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  business    Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  redemptions CouponRedemption[]
+  bookings    Booking[]
+
+  @@unique([businessId, code])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id        String   @id @default(uuid()) @db.Uuid
+  couponId  String   @db.Uuid
+  bookingId String   @unique @db.Uuid
+  userId    String?  @db.Uuid
+  amount    Int
+  createdAt DateTime @default(now())
+
+  coupon  Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+// ───────────────────────── Reviews ─────────────────────────
+
+model Review {
+  id           String       @id @default(uuid()) @db.Uuid
+  bookingId    String       @unique @db.Uuid
+  businessId   String       @db.Uuid
+  userId       String       @db.Uuid
+  rating       Int
+  comment      String?
+  status       ReviewStatus @default(PUBLISHED)
+  response     String?
+  respondedAt  DateTime?
+  reportedAt   DateTime?
+  reportReason String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, createdAt])
+  @@map("reviews")
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+model Notification {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  businessId String?  @db.Uuid
+  type       String
+  title      String
+  body       String
+  link       String?
+  data       Json?
+  readAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  logs     NotificationLog[]
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model NotificationTemplate {
+  id         String              @id @default(uuid()) @db.Uuid
+  businessId String?             @db.Uuid // null = template platform
+  key        String
+  channel    NotificationChannel
+  subject    String?
+  body       String
+  isActive   Boolean             @default(true)
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, key, channel])
+  @@map("notification_templates")
+}
+
+model NotificationLog {
+  id             String              @id @default(uuid()) @db.Uuid
+  notificationId String?             @db.Uuid
+  userId         String?             @db.Uuid
+  businessId     String?             @db.Uuid
+  channel        NotificationChannel
+  templateKey    String
+  recipient      String
+  status         LogStatus
+  error          String?
+  providerId     String?
+  createdAt      DateTime            @default(now())
+
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("notification_logs")
+}
+
+// ───────────────────────── SaaS subscription ─────────────────────────
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique // FREE, PRO, ENTERPRISE
+  name         String
+  description  String?
+  priceMonthly Int      @default(0)
+  priceYearly  Int      @default(0)
+  trialDays    Int      @default(0)
+  // { branches, staff, services, resources, bookingsPerMonth } — -1 = tidak terbatas
+  limits       Json
+  features     Json     @default("[]")
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions Subscription[] @relation("CurrentPlan")
+  pending       Subscription[] @relation("PendingPlan")
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  businessId         String             @db.Uuid
+  planId             String             @db.Uuid
+  pendingPlanId      String?            @db.Uuid // downgrade yang berlaku di akhir periode
+  status             SubscriptionStatus @default(TRIALING)
+  billingCycle       BillingCycle       @default(MONTHLY)
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime           @default(now())
+  currentPeriodEnd   DateTime
+  cancelAtPeriodEnd  Boolean            @default(false)
+  renewalNoticeSentAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  business Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan  @relation("CurrentPlan", fields: [planId], references: [id])
+  pending  SubscriptionPlan? @relation("PendingPlan", fields: [pendingPlanId], references: [id])
+  payments Payment[]
+  invoices Invoice[]
+
+  @@index([businessId, status])
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+// ───────────────────────── Platform ─────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  businessId String?  @db.Uuid
+  action     String
+  entity     String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor    User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+model PlatformSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_settings")
+}
